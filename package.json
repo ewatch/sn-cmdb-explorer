@@ -1,7 +1,7 @@
 {
     "name": "cmdb-rule-explorer",
-    "version": "0.0.2",
-    "description": "CMDB Rule Explorer - A prototype for exploring CMDB table hierarchy and associated rules",
+    "version": "0.1.0",
+    "description": "CMDB Rule Explorer - A prototype for exploring CMDB table hierarchy and associated rules with Reconciliation Manager",
     "license": "UNLICENSED",
     "scripts": {
         "build": "now-sdk build",

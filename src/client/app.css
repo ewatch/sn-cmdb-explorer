@@ -4,6 +4,52 @@
   box-sizing: border-box;
 }
 
+/* Main App Container */
+.cmdb-app {
+    min-height: 100vh;
+    background-color: #f8f9fa;
+}
+
+/* Tab Navigation */
+.tab-navigation {
+    background: white;
+    border-bottom: 2px solid #e5e7eb;
+    padding: 0 20px;
+    display: flex;
+    gap: 0;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+}
+
+.tab-button {
+    padding: 16px 32px;
+    background: none;
+    border: none;
+    border-bottom: 3px solid transparent;
+    font-size: 16px;
+    font-weight: 600;
+    color: #6b7280;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    position: relative;
+    top: 2px;
+}
+
+.tab-button:hover {
+    color: #374151;
+    background: #f9fafb;
+}
+
+.tab-button.active {
+    color: #6366f1;
+    border-bottom-color: #6366f1;
+    background: #f0f4ff;
+}
+
+/* Tab Content */
+.tab-content {
+    min-height: calc(100vh - 60px);
+}
+
 /* CMDB Explorer App Styles */
 .cmdb-explorer {
     max-width: 1200px;

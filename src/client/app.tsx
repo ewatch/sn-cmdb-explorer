@@ -1,6 +1,7 @@
 import { createResource, createSignal, Show } from "solid-js";
 import { TreeNode } from './components/TreeNode';
 import { SearchBox } from './components/SearchBox';
+import { ReconciliationManager } from './components/ReconciliationManager';
 import './app.css';
 
 const HIERARCHY_API = "/api/x_solidjs_example/cmdb_explorer/hierarchy";
@@ -16,6 +17,8 @@ interface HierarchyPathItem {
     label: string;
 }
 
+type TabType = 'explorer' | 'reconciliation';
+
 const fetchRootNode = async () => {
     // We manually create the root node for cmdb_ci since it's the starting point
     const rootNode = {
@@ -27,6 +30,7 @@ const fetchRootNode = async () => {
 }
 
 function App() {
+    const [activeTab, setActiveTab] = createSignal<TabType>('explorer');
     const [rootNode] = createResource(fetchRootNode);
     const [selectedPath, setSelectedPath] = createSignal<HierarchyPathItem[] | null>(null);
     const [selectedTable, setSelectedTable] = createSignal<string | null>(null);
@@ -42,41 +46,68 @@ function App() {
     };
 
     return (
-        <div class="cmdb-explorer">
-            <h1>CMDB Regel-Explorer</h1>
-            <div class="description">
-                <p>Klicken Sie auf <strong>[+]</strong>, um eine Ebene zu erweitern und auf den <strong>Tabellennamen</strong>, um die zugehörigen Regeln anzuzeigen.</p>
-                <p>Dieser Prototyp zeigt die CMDB-Tabellenhierarchie mit den zugehörigen Identification- und Reconciliation-Regeln.</p>
+        <div class="cmdb-app">
+            {/* Tab Navigation */}
+            <div class="tab-navigation">
+                <button 
+                    class={`tab-button ${activeTab() === 'explorer' ? 'active' : ''}`}
+                    onClick={() => setActiveTab('explorer')}
+                >
+                    📊 CMDB Explorer
+                </button>
+                <button 
+                    class={`tab-button ${activeTab() === 'reconciliation' ? 'active' : ''}`}
+                    onClick={() => setActiveTab('reconciliation')}
+                >
+                    🔍 Reconciliation Manager
+                </button>
             </div>
-            
-            <SearchBox onTableSelect={handleTableSelect} />
-            
-            <Show when={selectedPath()}>
-                <div class="selected-hierarchy">
-                    <div class="hierarchy-header">
-                        <h3>Ausgewählte CI-Klasse: {selectedTable()}</h3>
-                        <button onClick={clearSelection} class="clear-selection-btn">
-                            Auswahl löschen
-                        </button>
-                    </div>
-                    <div class="hierarchy-path">
-                        <strong>Hierarchiepfad:</strong>
-                        <div class="path-display">
-                            {selectedPath()?.map((item, index) => (
-                                <>
-                                    <span class="path-item">{item.label} ({item.name})</span>
-                                    {index < selectedPath()!.length - 1 && (
-                                        <span class="path-separator"> → </span>
-                                    )}
-                                </>
-                            ))}
+
+            {/* Tab Content */}
+            <div class="tab-content">
+                <Show when={activeTab() === 'explorer'}>
+                    <div class="cmdb-explorer">
+                        <h1>CMDB Regel-Explorer</h1>
+                        <div class="description">
+                            <p>Klicken Sie auf <strong>[+]</strong>, um eine Ebene zu erweitern und auf den <strong>Tabellennamen</strong>, um die zugehörigen Regeln anzuzeigen.</p>
+                            <p>Dieser Prototyp zeigt die CMDB-Tabellenhierarchie mit den zugehörigen Identification- und Reconciliation-Regeln.</p>
                         </div>
+                        
+                        <SearchBox onTableSelect={handleTableSelect} />
+                        
+                        <Show when={selectedPath()}>
+                            <div class="selected-hierarchy">
+                                <div class="hierarchy-header">
+                                    <h3>Ausgewählte CI-Klasse: {selectedTable()}</h3>
+                                    <button onClick={clearSelection} class="clear-selection-btn">
+                                        Auswahl löschen
+                                    </button>
+                                </div>
+                                <div class="hierarchy-path">
+                                    <strong>Hierarchiepfad:</strong>
+                                    <div class="path-display">
+                                        {selectedPath()?.map((item, index) => (
+                                            <>
+                                                <span class="path-item">{item.label} ({item.name})</span>
+                                                {index < selectedPath()!.length - 1 && (
+                                                    <span class="path-separator"> → </span>
+                                                )}
+                                            </>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+                        </Show>
+                        
+                        {rootNode.loading && <div class="loading">Lade CMDB-Basis...</div>}
+                        {rootNode() && <TreeNode node={rootNode()} />}
                     </div>
-                </div>
-            </Show>
-            
-            {rootNode.loading && <div class="loading">Lade CMDB-Basis...</div>}
-            {rootNode() && <TreeNode node={rootNode()} />}
+                </Show>
+
+                <Show when={activeTab() === 'reconciliation'}>
+                    <ReconciliationManager />
+                </Show>
+            </div>
         </div>
     );
 }

@@ -25,6 +25,18 @@ declare global {
                         table: 'sys_ws_query_parameter'
                         id: '97445b7f262f4749b4b614323deb951e'
                     }
+                    'cmdb-reconciliation-analyze-get': {
+                        table: 'sys_ws_operation'
+                        id: '20538afe8215444dbc85e3219b8250cc'
+                    }
+                    'cmdb-reconciliation-analyze-tableName': {
+                        table: 'sys_ws_query_parameter'
+                        id: '86c399d1750a473182fc5d56848796b8'
+                    }
+                    'cmdb-reconciliation-lookup-post': {
+                        table: 'sys_ws_operation'
+                        id: '128a9d821eac4bb991d2c0e3dd0ec41a'
+                    }
                     'cmdb-rules-get': {
                         table: 'sys_ws_operation'
                         id: '60d53f6dda59445290edd243b969187c'
@@ -83,6 +95,14 @@ declare global {
                         key: {
                             name: 'x_solidjs_example_incident'
                             element: 'number'
+                        }
+                    },
+                    {
+                        table: 'sys_ws_query_parameter_map'
+                        id: '2ee6054a34e544488ea0e5197484b8e9'
+                        key: {
+                            web_service_operation: '20538afe8215444dbc85e3219b8250cc'
+                            web_service_query_parameter: '86c399d1750a473182fc5d56848796b8'
                         }
                     },
                     {

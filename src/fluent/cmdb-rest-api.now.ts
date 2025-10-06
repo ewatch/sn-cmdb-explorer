@@ -326,5 +326,493 @@ RestApi({
                 })(request, response);
             `,
         },
+        {
+            $id: Now.ID['cmdb-reconciliation-analyze-get'],
+            name: 'reconciliation/analyze',
+            path: '/reconciliation/analyze',
+            parameters: [
+                {
+                    name: 'tableName',
+                    required: true,
+                    $id: Now.ID['cmdb-reconciliation-analyze-tableName'],
+                    shortDescription: 'The name of the CI class to analyze reconciliation rules for'
+                }
+            ],
+            method: 'GET',
+            script: script`
+                (function process( /*RESTAPIRequest*/ request, /*RESTAPIResponse*/ response) {
+
+                    var tableName = request.queryParams.tableName;
+                    if (!tableName) {
+                        response.setStatus(400);
+                        response.setBody({ 'error': 'tableName parameter is required' });
+                        return;
+                    }
+
+                    var result = {
+                        className: tableName,
+                        hierarchyPath: [],
+                        allRules: [],
+                        effectiveRules: [],
+                        conflicts: [],
+                        warnings: []
+                    };
+
+                    try {
+                        // 1. Build hierarchy path from root to this class
+                        result.hierarchyPath = buildHierarchyPath(tableName);
+                        
+                        // 2. Collect all reconciliation rules from this class and ancestors
+                        result.allRules = collectAllRules(tableName, result.hierarchyPath);
+                        
+                        // 3. Calculate effective rules based on precedence
+                        var precedenceResult = calculatePrecedence(result.allRules);
+                        result.effectiveRules = precedenceResult.effective;
+                        result.conflicts = precedenceResult.conflicts;
+                        result.warnings = precedenceResult.warnings;
+
+                        response.setStatus(200);
+                        response.setBody(result);
+                    } catch (e) {
+                        gs.log("Error in reconciliation analyze API: " + e.message, "CMDB Explorer");
+                        response.setStatus(500);
+                        response.setBody({
+                            error: "Failed to analyze reconciliation rules: " + e.message,
+                            result: result
+                        });
+                    }
+
+                    // Build hierarchy path from root to target class
+                    function buildHierarchyPath(targetTable) {
+                        var path = [];
+                        var currentTable = targetTable;
+                        var maxDepth = 20;
+                        var depth = 0;
+                        
+                        while (currentTable && depth < maxDepth) {
+                            var grCurrent = new GlideRecord('sys_db_object');
+                            grCurrent.addQuery('name', currentTable);
+                            grCurrent.query();
+                            
+                            if (grCurrent.next()) {
+                                path.unshift({
+                                    name: currentTable.toString(),
+                                    label: (grCurrent.getDisplayValue('label') || currentTable).toString()
+                                });
+                                
+                                if (currentTable === 'cmdb_ci') {
+                                    break;
+                                }
+                                
+                                var superClass = grCurrent.getValue('super_class');
+                                if (superClass) {
+                                    var grSuper = new GlideRecord('sys_db_object');
+                                    grSuper.get(superClass);
+                                    currentTable = grSuper.getValue('name');
+                                } else {
+                                    break;
+                                }
+                            } else {
+                                break;
+                            }
+                            depth++;
+                        }
+                        
+                        return path;
+                    }
+
+                    // Collect all rules from the class and its ancestors
+                    function collectAllRules(targetTable, hierarchyPath) {
+                        var allRules = [];
+                        
+                        // Iterate through hierarchy from root to target
+                        for (var i = 0; i < hierarchyPath.length; i++) {
+                            var className = hierarchyPath[i].name;
+                            var isDirect = (className === targetTable);
+                            
+                            var grRecon = new GlideRecord('cmdb_reconciliation_definition');
+                            grRecon.addQuery('applies_to', className);
+                            grRecon.query();
+                            
+                            while (grRecon.next()) {
+                                var attributes = grRecon.getValue('attributes');
+                                var isApplyToAll = (!attributes || attributes === '' || attributes === '*');
+                                
+                                allRules.push({
+                                    sysId: grRecon.getUniqueValue().toString(),
+                                    name: (grRecon.getDisplayValue('name') || 'Reconciliation Rule').toString(),
+                                    className: className.toString(),
+                                    classLabel: hierarchyPath[i].label.toString(),
+                                    isDirect: isDirect,
+                                    attributes: attributes ? attributes.toString() : '*',
+                                    isApplyToAll: isApplyToAll,
+                                    priority: grRecon.getValue('priority') ? parseInt(grRecon.getValue('priority')) : 100,
+                                    active: grRecon.getValue('active').toString() === 'true',
+                                    discoverySource: grRecon.getDisplayValue('discovery_source') || '',
+                                    dataSource: grRecon.getDisplayValue('data_source') || ''
+                                });
+                            }
+                        }
+                        
+                        return allRules;
+                    }
+
+                    // Calculate precedence and detect conflicts
+                    function calculatePrecedence(allRules) {
+                        var effectiveRules = [];
+                        var conflicts = [];
+                        var warnings = [];
+                        var attributeMap = {}; // Map of attribute -> array of rules
+                        
+                        // Group rules by attribute
+                        for (var i = 0; i < allRules.length; i++) {
+                            var rule = allRules[i];
+                            
+                            if (!rule.active) {
+                                continue; // Skip inactive rules
+                            }
+                            
+                            if (rule.isApplyToAll) {
+                                if (!attributeMap['*']) {
+                                    attributeMap['*'] = [];
+                                }
+                                attributeMap['*'].push(rule);
+                            } else {
+                                var attrs = rule.attributes.split(',');
+                                for (var j = 0; j < attrs.length; j++) {
+                                    var attr = attrs[j].trim();
+                                    if (!attributeMap[attr]) {
+                                        attributeMap[attr] = [];
+                                    }
+                                    attributeMap[attr].push(rule);
+                                }
+                            }
+                        }
+                        
+                        // Apply precedence rules for each attribute
+                        for (var attr in attributeMap) {
+                            var rulesForAttr = attributeMap[attr];
+                            
+                            if (rulesForAttr.length === 1) {
+                                effectiveRules.push({
+                                    attribute: attr,
+                                    rule: rulesForAttr[0],
+                                    precedenceLevel: 1,
+                                    precedenceReason: 'Only rule for this attribute'
+                                });
+                            } else {
+                                // Multiple rules - apply precedence logic
+                                var sorted = sortByPrecedence(rulesForAttr, attr);
+                                var winner = sorted[0];
+                                
+                                effectiveRules.push({
+                                    attribute: attr,
+                                    rule: winner.rule,
+                                    precedenceLevel: winner.level,
+                                    precedenceReason: winner.reason
+                                });
+                                
+                                // Check for conflicts
+                                if (sorted.length > 1 && sorted[0].level === sorted[1].level) {
+                                    conflicts.push({
+                                        attribute: attr,
+                                        conflictingRules: [sorted[0].rule, sorted[1].rule],
+                                        reason: 'Multiple rules at same precedence level'
+                                    });
+                                }
+                            }
+                        }
+                        
+                        // Check for "Apply to all" rules that might be overridden
+                        if (attributeMap['*'] && attributeMap['*'].length > 0) {
+                            var specificAttrs = [];
+                            for (var attr in attributeMap) {
+                                if (attr !== '*') {
+                                    specificAttrs.push(attr);
+                                }
+                            }
+                            
+                            if (specificAttrs.length > 0) {
+                                warnings.push({
+                                    type: 'apply_to_all_overridden',
+                                    message: 'Apply to all rules are overridden for specific attributes: ' + specificAttrs.join(', '),
+                                    affectedAttributes: specificAttrs
+                                });
+                            }
+                        }
+                        
+                        return {
+                            effective: effectiveRules,
+                            conflicts: conflicts,
+                            warnings: warnings
+                        };
+                    }
+
+                    // Sort rules by precedence (higher precedence = lower index)
+                    function sortByPrecedence(rules, attribute) {
+                        var sorted = [];
+                        
+                        for (var i = 0; i < rules.length; i++) {
+                            var rule = rules[i];
+                            var level = 99;
+                            var reason = '';
+                            
+                            // Rule 1: Specific attribute > Apply to all
+                            if (!rule.isApplyToAll && attribute !== '*') {
+                                level = 1;
+                                reason = 'Specific attribute rule';
+                            } else if (rule.isApplyToAll) {
+                                level = 3;
+                                reason = 'Apply to all attributes';
+                            }
+                            
+                            // Rule 2: Direct class > Inherited
+                            if (rule.isDirect) {
+                                level = Math.min(level, 1);
+                                reason = 'Direct class rule';
+                            } else {
+                                level += 1;
+                                reason = 'Inherited from ' + rule.classLabel;
+                            }
+                            
+                            // Rule 3: Priority (only within same precedence level)
+                            sorted.push({
+                                rule: rule,
+                                level: level,
+                                priority: rule.priority,
+                                reason: reason
+                            });
+                        }
+                        
+                        // Sort: lower level first, then higher priority
+                        sorted.sort(function(a, b) {
+                            if (a.level !== b.level) {
+                                return a.level - b.level;
+                            }
+                            return b.priority - a.priority; // Higher priority first
+                        });
+                        
+                        return sorted;
+                    }
+
+                })(request, response);
+            `,
+        },
+        {
+            $id: Now.ID['cmdb-reconciliation-lookup-post'],
+            name: 'reconciliation/lookup',
+            path: '/reconciliation/lookup',
+            method: 'POST',
+            script: script`
+                (function process( /*RESTAPIRequest*/ request, /*RESTAPIResponse*/ response) {
+
+                    var requestBody = request.body.data;
+                    var tableName = requestBody.tableName;
+                    var attributes = requestBody.attributes; // Array of attribute names
+
+                    if (!tableName || !attributes || !Array.isArray(attributes)) {
+                        response.setStatus(400);
+                        response.setBody({ 
+                            'error': 'tableName (string) and attributes (array) are required in request body' 
+                        });
+                        return;
+                    }
+
+                    var result = {
+                        className: tableName,
+                        requestedAttributes: attributes,
+                        matchingRules: []
+                    };
+
+                    try {
+                        // Get hierarchy path
+                        var hierarchyPath = buildHierarchyPath(tableName);
+                        
+                        // Collect all rules
+                        var allRules = collectAllRules(tableName, hierarchyPath);
+                        
+                        // Find rules that cover the requested attributes
+                        for (var i = 0; i < attributes.length; i++) {
+                            var attr = attributes[i].trim();
+                            var matchingRules = findRulesForAttribute(attr, allRules);
+                            
+                            if (matchingRules.length > 0) {
+                                // Sort by precedence
+                                var sorted = sortByPrecedence(matchingRules, attr);
+                                
+                                result.matchingRules.push({
+                                    attribute: attr,
+                                    rules: sorted,
+                                    effectiveRule: sorted[0], // Highest precedence
+                                    alternativeRules: sorted.slice(1)
+                                });
+                            } else {
+                                result.matchingRules.push({
+                                    attribute: attr,
+                                    rules: [],
+                                    effectiveRule: null,
+                                    alternativeRules: [],
+                                    warning: 'No reconciliation rule found for this attribute'
+                                });
+                            }
+                        }
+
+                        response.setStatus(200);
+                        response.setBody(result);
+                    } catch (e) {
+                        gs.log("Error in reconciliation lookup API: " + e.message, "CMDB Explorer");
+                        response.setStatus(500);
+                        response.setBody({
+                            error: "Failed to lookup reconciliation rules: " + e.message,
+                            result: result
+                        });
+                    }
+
+                    // Find all rules that apply to a specific attribute
+                    function findRulesForAttribute(attribute, allRules) {
+                        var matching = [];
+                        
+                        for (var i = 0; i < allRules.length; i++) {
+                            var rule = allRules[i];
+                            
+                            if (!rule.active) {
+                                continue;
+                            }
+                            
+                            // Check if rule applies to this attribute
+                            if (rule.isApplyToAll) {
+                                matching.push(rule);
+                            } else {
+                                var attrs = rule.attributes.split(',');
+                                for (var j = 0; j < attrs.length; j++) {
+                                    if (attrs[j].trim() === attribute) {
+                                        matching.push(rule);
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        
+                        return matching;
+                    }
+
+                    // Reuse helper functions from analyze endpoint
+                    function buildHierarchyPath(targetTable) {
+                        var path = [];
+                        var currentTable = targetTable;
+                        var maxDepth = 20;
+                        var depth = 0;
+                        
+                        while (currentTable && depth < maxDepth) {
+                            var grCurrent = new GlideRecord('sys_db_object');
+                            grCurrent.addQuery('name', currentTable);
+                            grCurrent.query();
+                            
+                            if (grCurrent.next()) {
+                                path.unshift({
+                                    name: currentTable.toString(),
+                                    label: (grCurrent.getDisplayValue('label') || currentTable).toString()
+                                });
+                                
+                                if (currentTable === 'cmdb_ci') {
+                                    break;
+                                }
+                                
+                                var superClass = grCurrent.getValue('super_class');
+                                if (superClass) {
+                                    var grSuper = new GlideRecord('sys_db_object');
+                                    grSuper.get(superClass);
+                                    currentTable = grSuper.getValue('name');
+                                } else {
+                                    break;
+                                }
+                            } else {
+                                break;
+                            }
+                            depth++;
+                        }
+                        
+                        return path;
+                    }
+
+                    function collectAllRules(targetTable, hierarchyPath) {
+                        var allRules = [];
+                        
+                        for (var i = 0; i < hierarchyPath.length; i++) {
+                            var className = hierarchyPath[i].name;
+                            var isDirect = (className === targetTable);
+                            
+                            var grRecon = new GlideRecord('cmdb_reconciliation_definition');
+                            grRecon.addQuery('applies_to', className);
+                            grRecon.query();
+                            
+                            while (grRecon.next()) {
+                                var attributes = grRecon.getValue('attributes');
+                                var isApplyToAll = (!attributes || attributes === '' || attributes === '*');
+                                
+                                allRules.push({
+                                    sysId: grRecon.getUniqueValue().toString(),
+                                    name: (grRecon.getDisplayValue('name') || 'Reconciliation Rule').toString(),
+                                    className: className.toString(),
+                                    classLabel: hierarchyPath[i].label.toString(),
+                                    isDirect: isDirect,
+                                    attributes: attributes ? attributes.toString() : '*',
+                                    isApplyToAll: isApplyToAll,
+                                    priority: grRecon.getValue('priority') ? parseInt(grRecon.getValue('priority')) : 100,
+                                    active: grRecon.getValue('active').toString() === 'true',
+                                    discoverySource: grRecon.getDisplayValue('discovery_source') || '',
+                                    dataSource: grRecon.getDisplayValue('data_source') || ''
+                                });
+                            }
+                        }
+                        
+                        return allRules;
+                    }
+
+                    function sortByPrecedence(rules, attribute) {
+                        var sorted = [];
+                        
+                        for (var i = 0; i < rules.length; i++) {
+                            var rule = rules[i];
+                            var level = 99;
+                            var reason = '';
+                            
+                            if (!rule.isApplyToAll && attribute !== '*') {
+                                level = 1;
+                                reason = 'Specific attribute rule';
+                            } else if (rule.isApplyToAll) {
+                                level = 3;
+                                reason = 'Apply to all attributes';
+                            }
+                            
+                            if (rule.isDirect) {
+                                level = Math.min(level, 1);
+                                reason = 'Direct class rule';
+                            } else {
+                                level += 1;
+                                reason = 'Inherited from ' + rule.classLabel;
+                            }
+                            
+                            sorted.push({
+                                rule: rule,
+                                level: level,
+                                priority: rule.priority,
+                                reason: reason
+                            });
+                        }
+                        
+                        sorted.sort(function(a, b) {
+                            if (a.level !== b.level) {
+                                return a.level - b.level;
+                            }
+                            return b.priority - a.priority;
+                        });
+                        
+                        return sorted;
+                    }
+
+                })(request, response);
+            `,
+        },
     ],
 })

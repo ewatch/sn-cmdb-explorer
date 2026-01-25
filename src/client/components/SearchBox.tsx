@@ -8,7 +8,7 @@ declare global {
     }
 }
 
-const SEARCH_API = "/api/x_solidjs_example/cmdb_explorer/search";
+const SEARCH_API = "/api/x_cmdb_explorer/cmdb_explorer/search";
 
 interface SearchResult {
     name: string;

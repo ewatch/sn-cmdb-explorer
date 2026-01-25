@@ -55,7 +55,7 @@ RestApi({
                         response.setStatus(200);
                         response.setBody(children);
                     } catch (e) {
-                        gs.log("Error in hierarchy API: " + e.message, "CMDB Explorer");
+                        gs.info("Error in hierarchy API: " + e.message, "CMDB Explorer");
                         response.setStatus(500);
                         response.setBody({
                             error: "Failed to retrieve hierarchy: " + e.message,
@@ -72,7 +72,7 @@ RestApi({
                             grCheck.query();
                             return grCheck.hasNext();
                         } catch (e) {
-                            gs.log("Error checking children for " + tableName + ": " + e.message, "CMDB Explorer");
+                            gs.info("Error checking children for " + tableName + ": " + e.message, "CMDB Explorer");
                             return false;
                         }
                     }
@@ -216,7 +216,7 @@ RestApi({
                         response.setStatus(200);
                         response.setBody(results);
                     } catch (e) {
-                        gs.log("Error in search API: " + e.message, "CMDB Explorer");
+                        gs.info("Error in search API: " + e.message, "CMDB Explorer");
                         response.setStatus(500);
                         response.setBody({
                             error: "Failed to search: " + e.message,
@@ -256,7 +256,7 @@ RestApi({
                             }
                             return false;
                         } catch (e) {
-                            gs.log("Error checking if table is CMDB: " + e.message, "CMDB Explorer");
+                            gs.info("Error checking if table is CMDB: " + e.message, "CMDB Explorer");
                             return false;
                         }
                     }
@@ -303,7 +303,7 @@ RestApi({
                                 });
                             }
                         } catch (e) {
-                            gs.log("Error building hierarchy path for " + tableName + ": " + e.message, "CMDB Explorer");
+                            gs.info("Error building hierarchy path for " + tableName + ": " + e.message, "CMDB Explorer");
                         }
                         
                         return path;
@@ -318,7 +318,7 @@ RestApi({
                             grCheck.query();
                             return grCheck.hasNext();
                         } catch (e) {
-                            gs.log("Error checking children for " + tableName + ": " + e.message, "CMDB Explorer");
+                            gs.info("Error checking children for " + tableName + ": " + e.message, "CMDB Explorer");
                             return false;
                         }
                     }
@@ -374,7 +374,7 @@ RestApi({
                         response.setStatus(200);
                         response.setBody(result);
                     } catch (e) {
-                        gs.log("Error in reconciliation analyze API: " + e.message, "CMDB Explorer");
+                        gs.info("Error in reconciliation analyze API: " + e.message, "CMDB Explorer");
                         response.setStatus(500);
                         response.setBody({
                             error: "Failed to analyze reconciliation rules: " + e.message,
@@ -660,7 +660,7 @@ RestApi({
                         response.setStatus(200);
                         response.setBody(result);
                     } catch (e) {
-                        gs.log("Error in reconciliation lookup API: " + e.message, "CMDB Explorer");
+                        gs.info("Error in reconciliation lookup API: " + e.message, "CMDB Explorer");
                         response.setStatus(500);
                         response.setBody({
                             error: "Failed to lookup reconciliation rules: " + e.message,
@@ -809,6 +809,337 @@ RestApi({
                         });
                         
                         return sorted;
+                    }
+
+                })(request, response);
+            `,
+        },
+        {
+            $id: Now.ID['cmdb-reconciliation-execution-order-get'],
+            name: 'reconciliation/execution-order',
+            path: '/reconciliation/execution-order',
+            parameters: [
+                {
+                    $id: Now.ID['cmdb-reconciliation-execution-order-tableName'],
+                    name: 'tableName',
+                    required: true,
+                    shortDescription: 'The name of the CI class to get execution order for'
+                },
+                {
+                    $id: Now.ID['cmdb-reconciliation-execution-order-attribute'],
+                    name: 'attribute',
+                    required: false,
+                    shortDescription: 'Optional attribute name to filter rules'
+                }
+            ],
+            method: 'GET',
+            script: script`
+                (function process( /*RESTAPIRequest*/ request, /*RESTAPIResponse*/ response) {
+
+                    var tableName = request.queryParams.tableName;
+                    var selectedAttribute = request.queryParams.attribute || null;
+
+                    if (!tableName) {
+                        response.setStatus(400);
+                        response.setBody({ 'error': 'tableName parameter is required' });
+                        return;
+                    }
+                    
+                    gs.info("[Rule Exec Order] ===== Starting execution order for: " + tableName + " =====", "CMDB Explorer");
+                    if (selectedAttribute) {
+                        gs.info("[Rule Exec Order] Filtering by attribute: " + selectedAttribute, "CMDB Explorer");
+                    }
+
+                    var result = {
+                        className: tableName,
+                        hierarchyPath: [],
+                        selectedAttribute: selectedAttribute,
+                        rulesInExecutionOrder: [],
+                        classLevelGroups: [],
+                        multisourceEnabled: false
+                    };
+
+                    try {
+                        // Build hierarchy path from target to root
+                        var hierarchyPath = buildHierarchyPath(tableName);
+                        result.hierarchyPath = hierarchyPath;
+                        
+                        gs.info("[Rule Exec Order] Hierarchy path: " + JSON.stringify(hierarchyPath.map(function(h) { return h.name; })), "CMDB Explorer");
+
+                        // Check if multisource is enabled (for dynamic rules)
+                        var multisourceEnabled = gs.getProperty('glide.identification_engine.multisource_enabled', 'false') === 'true';
+                        result.multisourceEnabled = multisourceEnabled;
+                        
+                        gs.info("[Rule Exec Order] Multisource enabled: " + multisourceEnabled, "CMDB Explorer");
+
+                        // Collect rules in execution order
+                        var executionOrder = 1;
+                        var classLevel = 1;
+
+                        // Iterate from most specific (target/child) to most generic (root/parent)
+                        // hierarchyPath[0] = most specific child, hierarchyPath[length-1] = most generic root
+                        for (var i = 0; i < hierarchyPath.length; i++) {
+                            var currentClass = hierarchyPath[i];
+                            var classRules = [];
+
+                            // 1. Dynamic reconciliation rules (if enabled)
+                            if (multisourceEnabled) {
+                                var dynamicRules = fetchDynamicRules(currentClass.name, tableName);
+                                for (var d = 0; d < dynamicRules.length; d++) {
+                                    var dynRule = dynamicRules[d];
+                                    var matchesAttr = checkAttributeMatch(dynRule, selectedAttribute);
+                                    
+                                    dynRule.executionOrder = executionOrder++;
+                                    dynRule.classLevel = classLevel;
+                                    dynRule.matchesAttribute = matchesAttr;
+                                    
+                                    classRules.push(dynRule);
+                                    result.rulesInExecutionOrder.push(dynRule);
+                                }
+                            }
+
+                            // 2. Static reconciliation rules - specific (with attributes)
+                            var staticSpecific = fetchStaticRules(currentClass.name, tableName, false);
+                            staticSpecific.sort(function(a, b) {
+                                return (a.priority || 100) - (b.priority || 100);
+                            });
+                            
+                            for (var s = 0; s < staticSpecific.length; s++) {
+                                var specRule = staticSpecific[s];
+                                var matchesAttr = checkAttributeMatch(specRule, selectedAttribute);
+                                
+                                specRule.executionOrder = executionOrder++;
+                                specRule.classLevel = classLevel;
+                                specRule.matchesAttribute = matchesAttr;
+                                
+                                classRules.push(specRule);
+                                result.rulesInExecutionOrder.push(specRule);
+                            }
+
+                            // 3. Static reconciliation rules - generic (all attributes)
+                            var staticGeneric = fetchStaticRules(currentClass.name, tableName, true);
+                            staticGeneric.sort(function(a, b) {
+                                return (a.priority || 100) - (b.priority || 100);
+                            });
+                            
+                            for (var g = 0; g < staticGeneric.length; g++) {
+                                var genRule = staticGeneric[g];
+                                var matchesAttr = checkAttributeMatch(genRule, selectedAttribute);
+                                
+                                genRule.executionOrder = executionOrder++;
+                                genRule.classLevel = classLevel;
+                                genRule.matchesAttribute = matchesAttr;
+                                
+                                classRules.push(genRule);
+                                result.rulesInExecutionOrder.push(genRule);
+                            }
+
+                            // Add class level group
+                            gs.info("[Rule Exec Order] Class level " + classLevel + " (" + currentClass.name + "): " + classRules.length + " rules", "CMDB Explorer");
+                            
+                            result.classLevelGroups.push({
+                                className: currentClass.name,
+                                classLabel: currentClass.label,
+                                level: classLevel,
+                                rules: classRules
+                            });
+
+                            classLevel++;
+                        }
+
+                        gs.info("[Rule Exec Order] ===== SUMMARY: Found " + result.rulesInExecutionOrder.length + " total rules across " + result.classLevelGroups.length + " class levels =====", "CMDB Explorer");
+                        
+                        response.setStatus(200);
+                        response.setBody(result);
+                    } catch (e) {
+                        gs.info("[Rule Exec Order] ERROR: " + e.message, "CMDB Explorer");
+                        gs.info("Error in reconciliation execution-order API: " + e.message, "CMDB Explorer");
+                        response.setStatus(500);
+                        response.setBody({
+                            error: "Failed to get execution order: " + e.message,
+                            result: result
+                        });
+                    }
+
+                    // Build hierarchy path from target to root
+                    function buildHierarchyPath(targetTable) {
+                        gs.info("[Rule Exec Order] buildHierarchyPath called for: " + targetTable, "CMDB Explorer");
+                        
+                        var path = [];
+                        var currentTable = targetTable;
+                        var depth = 0;
+                        var maxDepth = 20;
+
+                        while (depth < maxDepth) {
+                            gs.info("[Rule Exec Order] Looking up class: " + currentTable + " (depth: " + depth + ")", "CMDB Explorer");
+                            
+                            var grCurrent = new GlideRecord('sys_db_object');
+                            grCurrent.addQuery('name', currentTable);
+                            grCurrent.query();
+                            
+                            if (grCurrent.next()) {
+                                gs.info("[Rule Exec Order] Found class: " + currentTable + ", label: " + grCurrent.getDisplayValue('label'), "CMDB Explorer");
+                                
+                                path.push({
+                                    name: currentTable.toString(),
+                                    label: (grCurrent.getDisplayValue('label') || currentTable).toString()
+                                });
+                                
+                                if (currentTable === 'cmdb_ci') {
+                                    gs.info("[Rule Exec Order] Reached root (cmdb_ci), stopping", "CMDB Explorer");
+                                    break;
+                                }
+                                
+                                var superClass = grCurrent.getValue('super_class');
+                                gs.info("[Rule Exec Order] Super class reference: " + superClass, "CMDB Explorer");
+                                
+                                if (superClass) {
+                                    var grSuper = new GlideRecord('sys_db_object');
+                                    grSuper.addQuery('sys_id', superClass);
+                                    grSuper.query();
+                                    
+                                    if (grSuper.next()) {
+                                        var superName = grSuper.getValue('name');
+                                        gs.info("[Rule Exec Order] Super class name: " + superName, "CMDB Explorer");
+                                        currentTable = superName;
+                                    } else {
+                                        gs.info("[Rule Exec Order] Could not find super class with sys_id: " + superClass, "CMDB Explorer");
+                                        break;
+                                    }
+                                } else {
+                                    gs.info("[Rule Exec Order] No super class found, stopping", "CMDB Explorer");
+                                    break;
+                                }
+                            } else {
+                                gs.info("[Rule Exec Order] ERROR: Could not find class in sys_db_object: " + currentTable, "CMDB Explorer");
+                                break;
+                            }
+                            depth++;
+                        }
+                        
+                        gs.info("[Rule Exec Order] buildHierarchyPath returning " + path.length + " levels", "CMDB Explorer");
+                        
+                        return path;
+                    }
+
+                    // Fetch dynamic reconciliation rules
+                    function fetchDynamicRules(className, targetTable) {
+                        var rules = [];
+                        
+                        gs.info("[Rule Exec Order] Fetching dynamic rules for class: " + className, "CMDB Explorer");
+                        
+                        var grDynamic = new GlideRecord('cmdb_dynamic_reconciliation_definition');
+                        grDynamic.addQuery('applies_to', className);
+                        grDynamic.query();
+                        
+                        var count = grDynamic.getRowCount();
+                        gs.info("[Rule Exec Order] Found " + count + " dynamic rules for " + className, "CMDB Explorer");
+                        
+                        while (grDynamic.next()) {
+                            var attributes = grDynamic.getValue('attributes');
+                            var isGeneric = (!attributes || attributes === '' || attributes === '*');
+                            var condition = grDynamic.getValue('condition') || '';
+                            
+                            rules.push({
+                                sysId: grDynamic.getUniqueValue().toString(),
+                                name: (grDynamic.getDisplayValue('name') || 'Dynamic Rule').toString(),
+                                ruleType: 'dynamic',
+                                className: className.toString(),
+                                classLabel: getClassLabel(className),
+                                attributes: attributes ? attributes.toString() : '*',
+                                isGeneric: isGeneric,
+                                priority: 0,
+                                active: grDynamic.getValue('active').toString() === 'true',
+                                filterCondition: condition.toString(),
+                                discoverySource: grDynamic.getDisplayValue('data_source') || 'Dynamic',
+                                dataSource: grDynamic.getDisplayValue('data_source') || ''
+                            });
+                        }
+                        
+                        return rules;
+                    }
+
+                    // Fetch static reconciliation rules
+                    function fetchStaticRules(className, targetTable, genericOnly) {
+                        var rules = [];
+                        
+                        gs.info("[Rule Exec Order] Fetching static rules for class: " + className + ", genericOnly: " + genericOnly, "CMDB Explorer");
+                        
+                        var grStatic = new GlideRecord('cmdb_reconciliation_definition');
+                        grStatic.addQuery('applies_to', className);
+                        grStatic.query();
+                        
+                        var totalCount = grStatic.getRowCount();
+                        gs.info("[Rule Exec Order] Found " + totalCount + " total static rules for " + className, "CMDB Explorer");
+                        
+                        while (grStatic.next()) {
+                            var attributes = grStatic.getValue('attributes');
+                            var isGeneric = (!attributes || attributes === '' || attributes === '*');
+                            
+                            var ruleName = grStatic.getDisplayValue('name') || 'Static Rule';
+                            
+                            // Filter based on genericOnly flag
+                            if (genericOnly && !isGeneric) {
+                                gs.info("[Rule Exec Order] Skipping specific rule: " + ruleName + " (looking for generic only)", "CMDB Explorer");
+                                continue;
+                            }
+                            if (!genericOnly && isGeneric) {
+                                gs.info("[Rule Exec Order] Skipping generic rule: " + ruleName + " (looking for specific only)", "CMDB Explorer");
+                                continue;
+                            }
+                            
+                            gs.info("[Rule Exec Order] Adding " + (isGeneric ? "generic" : "specific") + " rule: " + ruleName + " (attrs: " + (attributes || '*') + ")", "CMDB Explorer");
+                            
+                            var condition = grStatic.getValue('condition') || '';
+                            
+                            rules.push({
+                                sysId: grStatic.getUniqueValue().toString(),
+                                name: (grStatic.getDisplayValue('name') || 'Static Rule').toString(),
+                                ruleType: 'static',
+                                className: className.toString(),
+                                classLabel: getClassLabel(className),
+                                attributes: attributes ? attributes.toString() : '*',
+                                isGeneric: isGeneric,
+                                priority: grStatic.getValue('priority') ? parseInt(grStatic.getValue('priority')) : 100,
+                                active: grStatic.getValue('active').toString() === 'true',
+                                filterCondition: condition.toString(),
+                                discoverySource: grStatic.getDisplayValue('discovery_source') || 'Static',
+                                dataSource: grStatic.getDisplayValue('data_source') || ''
+                            });
+                        }
+                        
+                        gs.info("[Rule Exec Order] Returning " + rules.length + " " + (genericOnly ? "generic" : "specific") + " static rules for " + className, "CMDB Explorer");
+                        
+                        return rules;
+                    }
+
+                    // Get class label
+                    function getClassLabel(className) {
+                        var grClass = new GlideRecord('sys_db_object');
+                        if (grClass.get('name', className)) {
+                            return (grClass.getDisplayValue('label') || className).toString();
+                        }
+                        return className;
+                    }
+
+                    // Check if rule matches the selected attribute
+                    function checkAttributeMatch(rule, selectedAttribute) {
+                        if (!selectedAttribute) {
+                            return true; // No filter, all match
+                        }
+                        
+                        if (rule.isGeneric) {
+                            return true; // Generic rules match all attributes
+                        }
+                        
+                        var attrs = rule.attributes.split(',');
+                        for (var i = 0; i < attrs.length; i++) {
+                            if (attrs[i].trim() === selectedAttribute.trim()) {
+                                return true;
+                            }
+                        }
+                        
+                        return false;
                     }
 
                 })(request, response);

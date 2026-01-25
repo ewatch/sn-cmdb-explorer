@@ -2,8 +2,8 @@ import '@servicenow/sdk/global'
 import { Table, StringColumn, DateTimeColumn, IntegerColumn } from '@servicenow/sdk/core'
 
 // Create the incident table for our application
-export const x_solidjs_example_incident = Table({
-    name: 'x_solidjs_example_incident',
+export const x_cmdb_explorer_incident = Table({
+    name: 'x_cmdb_explorer_incident',
     label: 'Incident',
     schema: {
         number: StringColumn({ 
@@ -12,16 +12,16 @@ export const x_solidjs_example_incident = Table({
             read_only: true,
             default: 'javascript:global.getNextObjNumberPadded();'
         }),
-        short_description: StringColumn({
+        x_cmdb_explorer_short_description: StringColumn({
             label: 'Short Description',
             maxLength: 160,
             mandatory: true,
         }),
-        description: StringColumn({
+        x_cmdb_explorer_description: StringColumn({
             label: 'Description',
             maxLength: 4000,
         }),
-        status: StringColumn({
+        x_cmdb_explorer_status: StringColumn({
             label: 'Status',
             maxLength: 40,
             choices: {
@@ -33,7 +33,7 @@ export const x_solidjs_example_incident = Table({
             },
             default: 'new',
         }),
-        priority: IntegerColumn({
+        x_cmdb_explorer_priority: IntegerColumn({
             label: 'Priority',
             choices: {
                 '1': { label: 'Critical', sequence: 0 },
@@ -43,11 +43,11 @@ export const x_solidjs_example_incident = Table({
             },
             default: '3',
         }),
-        opened_at: DateTimeColumn({
+        x_cmdb_explorer_opened_at: DateTimeColumn({
             label: 'Opened At',
             default: 'javascript:new GlideDateTime().getDisplayValue();',
         }),
-        resolved_at: DateTimeColumn({
+        x_cmdb_explorer_resolved_at: DateTimeColumn({
             label: 'Resolved At',
         }),
     },

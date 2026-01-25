@@ -2,9 +2,12 @@ import { createResource, createSignal, Show } from "solid-js";
 import { TreeNode } from './components/TreeNode';
 import { SearchBox } from './components/SearchBox';
 import { ReconciliationManager } from './components/ReconciliationManager';
+import { RuleExecutionOrder } from './components/RuleExecutionOrder';
+import { ComponentShowcase } from './components/ComponentShowcase';
+import { BackgroundWorker } from './components/BackgroundWorker';
 import './app.css';
 
-const HIERARCHY_API = "/api/x_solidjs_example/cmdb_explorer/hierarchy";
+const HIERARCHY_API = "/api/x_cmdb_explorer/cmdb_explorer/hierarchy";
 
 interface CMDBNode {
     name: string;
@@ -17,7 +20,7 @@ interface HierarchyPathItem {
     label: string;
 }
 
-type TabType = 'explorer' | 'reconciliation';
+type TabType = 'explorer' | 'reconciliation' | 'execution-order' | 'showcase' | 'background-worker';
 
 const fetchRootNode = async () => {
     // We manually create the root node for cmdb_ci since it's the starting point
@@ -61,11 +64,30 @@ function App() {
                 >
                     🔍 Reconciliation Manager
                 </button>
+				<button 
+					class={`tab-button ${activeTab() === 'execution-order' ? 'active' : ''}`}
+					onClick={() => setActiveTab('execution-order')}
+				>
+					⚡ Rule Execution Order
+				</button>
+				<button 
+					class={`tab-button ${activeTab() === 'showcase' ? 'active' : ''}`}
+					onClick={() => setActiveTab('showcase')}
+				>
+					🎨 SNC Components
+				</button>
+				<button 
+					class={`tab-button ${activeTab() === 'background-worker' ? 'active' : ''}`}
+					onClick={() => setActiveTab('background-worker')}
+				>
+					⚙️ Background Worker
+				</button>
+				
             </div>
 
-            {/* Tab Content */}
-            <div class="tab-content">
-                <Show when={activeTab() === 'explorer'}>
+			{/* Tab Content */}
+			<div class="tab-content">
+				<Show when={activeTab() === 'explorer'}>
                     <div class="cmdb-explorer">
                         <h1>CMDB Regel-Explorer</h1>
                         <div class="description">
@@ -107,9 +129,21 @@ function App() {
                 <Show when={activeTab() === 'reconciliation'}>
                     <ReconciliationManager />
                 </Show>
-            </div>
-        </div>
-    );
+
+				<Show when={activeTab() === 'execution-order'}>
+					<RuleExecutionOrder />
+				</Show>
+
+				<Show when={activeTab() === 'showcase'}>
+					<ComponentShowcase />
+				</Show>
+
+				<Show when={activeTab() === 'background-worker'}>
+					<BackgroundWorker />
+				</Show>
+			</div>
+		</div>
+	);
 }
 
 export default App;

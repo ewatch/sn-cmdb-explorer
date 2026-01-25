@@ -2,8 +2,8 @@ import { createSignal, For } from "solid-js";
 import './TreeNode.css';
 
 // The API paths for our CMDB REST endpoints
-const HIERARCHY_API = "/api/x_solidjs_example/cmdb_explorer/hierarchy";
-const RULES_API = "/api/x_solidjs_example/cmdb_explorer/rules";
+const HIERARCHY_API = "/api/x_cmdb_explorer/cmdb_explorer/hierarchy";
+const RULES_API = "/api/x_cmdb_explorer/cmdb_explorer/rules";
 
 interface CMDBNode {
     name: string;

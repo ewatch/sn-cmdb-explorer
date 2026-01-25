@@ -5,3 +5,6 @@ import './cmdb-rest-api.now'
 
 // Import UI Pages
 import './ui-pages/cmdb-explorer.now'
+
+// Import Background Worker
+import './background-worker.now'

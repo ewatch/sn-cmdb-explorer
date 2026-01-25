@@ -1,0 +1,138 @@
+.background-worker-container {
+    padding: 1.5rem;
+    max-width: 1200px;
+    margin: 0 auto;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+.background-worker-container header {
+    margin-bottom: 2rem;
+    border-bottom: 1px solid #e1e3e8;
+    padding-bottom: 1rem;
+}
+
+.background-worker-container header h2 {
+    margin: 0 0 0.5rem 0;
+    color: #1a1a1a;
+}
+
+.background-worker-container header p {
+    margin: 0;
+    color: #666;
+    font-size: 1rem;
+}
+
+.worker-controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 1.5rem;
+    margin-bottom: 2rem;
+}
+
+.action-area {
+    display: flex;
+    justify-content: center;
+    padding: 2rem;
+    background-color: #f8f9fa;
+    border-radius: 4px;
+    margin-top: 1rem;
+}
+
+.status-details {
+    display: grid;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+}
+
+.status-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding-bottom: 0.5rem;
+    border-bottom: 1px solid #f0f0f0;
+}
+
+.status-row .label {
+    font-weight: 600;
+    color: #444;
+}
+
+.status-row .value {
+    color: #1a1a1a;
+    font-family: monospace;
+}
+
+.progress-bar-container {
+    margin-top: 1.5rem;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.progress-bar-wrapper {
+    flex-grow: 1;
+    height: 12px;
+    background-color: #e6e8eb;
+    border-radius: 6px;
+    overflow: hidden;
+}
+
+.progress-fill {
+    height: 100%;
+    background-color: #0da15c;
+    transition: width 0.3s ease;
+    border-radius: 6px;
+}
+
+.progress-text {
+    font-weight: 600;
+    font-size: 0.9rem;
+    color: #1a1a1a;
+    min-width: 3rem;
+    text-align: right;
+}
+
+.logs-section {
+    margin-top: 2rem;
+    background: #fff;
+    border-radius: 8px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    overflow: hidden;
+    border: 1px solid #e1e3e8;
+}
+
+.logs-section h3 {
+    margin: 0;
+    padding: 1rem;
+    background: #f4f5f7;
+    border-bottom: 1px solid #e1e3e8;
+    font-size: 1rem;
+    color: #1a1a1a;
+}
+
+.logs-window {
+    background-color: #1e1e1e;
+    color: #d4d4d4;
+    font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', 'Consolas', monospace;
+    font-size: 0.9rem;
+    padding: 1rem;
+    height: 300px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.log-entry {
+    display: flex;
+    gap: 1rem;
+}
+
+.log-time {
+    color: #569cd6;
+    min-width: 80px;
+}
+
+.log-message {
+    word-break: break-word;
+}

@@ -4,7 +4,7 @@ import cmdbExplorerPage from '../../client/index.html'
 
 UiPage({
     $id: Now.ID['cmdb-explorer-page'],
-    endpoint: 'x_solidjs_example_cmdb_explorer.do',
+    endpoint: 'x_cmdb_explorer_cmdb_explorer.do',
     description: 'CMDB Rule Explorer UI Page',
     category: 'general',
     html: cmdbExplorerPage,

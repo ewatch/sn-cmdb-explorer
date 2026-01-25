@@ -8,9 +8,9 @@ declare global {
     }
 }
 
-const SEARCH_API = "/api/x_solidjs_example/cmdb_explorer/search";
-const ANALYZE_API = "/api/x_solidjs_example/cmdb_explorer/reconciliation/analyze";
-const LOOKUP_API = "/api/x_solidjs_example/cmdb_explorer/reconciliation/lookup";
+const SEARCH_API = "/api/x_cmdb_explorer/cmdb_explorer/search";
+const ANALYZE_API = "/api/x_cmdb_explorer/cmdb_explorer/reconciliation/analyze";
+const LOOKUP_API = "/api/x_cmdb_explorer/cmdb_explorer/reconciliation/lookup";
 
 interface AnalyzeResult {
     className: string;
